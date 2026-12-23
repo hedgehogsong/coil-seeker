@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小范围自动对准式无线充电器 · 控制中心</title>
+<style>
+  :root {
+    --bg: #0b1016;
+    --panel: #131a23;
+    --panel-2: #192330;
+    --border: #253344;
+    --txt: #e8eef5;
+    --dim: #8899ac;
+    --blue: #38bdf8;
+    --cyan: #22d3ee;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--txt);
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+  }
+
+  /* 顶部栏 */
+  .topbar {
+    height: 54px;
+    background: linear-gradient(90deg, #101824 0%, #152132 100%);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .brand-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #0ea5e9, #22c55e);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+  }
+  .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.3px; }
+  .brand small { display: block; font-size: 11px; color: var(--dim); margin-top: 1px; }
+
+  /* 五步状态机流程条 */
+  .pipeline {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 380px;
+  }
+  .step-pill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #18222f;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 0.25s ease;
+    white-space: nowrap;
+  }
+  .step-arrow { color: #3d4f63; font-size: 12px; }
+  .step-pill.active-idle { border-color: var(--blue); color: var(--blue); background: rgba(56,189,248,0.12); }
+  .step-pill.active-coarse { border-color: var(--cyan); color: #05202b; background: var(--cyan); box-shadow: 0 0 14px rgba(34,211,238,0.45); }
+  .step-pill.active-wait { border-color: var(--amber); color: #2b1800; background: var(--amber); box-shadow: 0 0 14px rgba(245,158,11,0.5); }
+  .step-pill.active-fine { border-color: var(--purple); color: #190c33; background: var(--purple); box-shadow: 0 0 14px rgba(167,139,250,0.5); }
+  .step-pill.active-charge { border-color: var(--green); color: #032210; background: var(--green); box-shadow: 0 0 16px rgba(34,197,94,0.6); }
+
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #17212e;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--red);
+  }
+  .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+  .btn-estop {
+    background: linear-gradient(180deg, #ef4444, #b91c1c);
+    color: #fff;
+    border: 1px solid #f87171;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    box-shadow: 0 0 14px rgba(239,68,68,0.4);
+    transition: transform 0.1s;
+    white-space: nowrap;
+  }
+  .btn-estop:hover { filter: brightness(1.1); }
+  .btn-estop:active { transform: scale(0.96); }
+
+  /* 主体三栏布局 */
+  .grid {
+    height: calc(100vh - 54px);
+    display: grid;
+    grid-template-columns: 315px minmax(420px, 1fr) 390px;
+    gap: 12px;
+    padding: 12px;
+  }
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+  }
+  .col-scroll {
+    overflow-y: auto;
+    padding-right: 3px;
+  }
+  .col-scroll::-webkit-scrollbar, .log-box::-webkit-scrollbar { width: 6px; }
+  .col-scroll::-webkit-scrollbar-thumb, .log-box::-webkit-scrollbar-thumb {
+    background: #2b3b4e; border-radius: 3px;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+  }
+  .card-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--blue);
+    letter-spacing: 0.4px;
+    margin-bottom: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-title span.sub-hint {
+    color: var(--dim);
+    font-weight: 400;
+    font-size: 11px;
+  }
+
+  /* 表单控件与按钮 */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 7px;
+  }
+  .row:last-child { margin-bottom: 0; }
+  label.lbl {
+    color: var(--dim);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  input[type="text"], input[type="number"], select {
+    background: #0d131b;
+    color: var(--txt);
+    border: 1px solid #2b3b4e;
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+    outline: none;
+    min-width: 0;
+  }
+  input:focus, select:focus { border-color: var(--blue); }
+  .grow { flex: 1; }
+  .w-num { width: 68px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  button.btn {
+    background: #1f2b3a;
+    color: var(--txt);
+    border: 1px solid #304258;
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  button.btn:hover { background: #29394d; border-color: #45607d; }
+  button.btn:active { transform: scale(0.98); }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.btn-primary {
+    background: linear-gradient(135deg, #0284c7, #0ea5e9);
+    border-color: #38bdf8;
+    color: #fff;
+  }
+  button.btn-start {
+    background: linear-gradient(135deg, #16a34a, #22c55e);
+    border-color: #4ade80;
+    color: #032210;
+    font-size: 14px;
+    font-weight: 800;
+    padding: 10px 14px;
+    width: 100%;
+    box-shadow: 0 4px 16px rgba(34,197,94,0.28);
+  }
+  button.btn-start:hover { filter: brightness(1.08); }
+  button.btn-warn {
+    background: rgba(245,158,11,0.16);
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+  button.btn-danger {
+    background: rgba(239,68,68,0.16);
+    border-color: var(--red);
+    color: #fca5a5;
+  }
+  button.btn-sm { padding: 4px 8px; font-size: 11px; }
+  button.btn.act { background: var(--blue); color: #041d29; border-color: var(--blue); }
+
+  /* 参数两列紧凑栅格 */
+  .param-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 10px;
+    margin-bottom: 8px;
+  }
+  .param-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .param-item label { color: var(--dim); font-size: 11px; white-space: nowrap; }
+  .param-item input { width: 60px; padding: 4px 6px; text-align: right; font-size: 12px; }
+
+  /* 十字点动面板 */
+  .jog-wrap {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    align-items: center;
+  }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 38px);
+    grid-template-rows: repeat(3, 32px);
+    gap: 4px;
+    justify-content: center;
+  }
+  .dpad button {
+    padding: 0;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* 中栏：状态横幅 + 2D 雷达画布 */
+  .status-banner {
+    background: linear-gradient(90deg, rgba(56,189,248,0.12), rgba(21,31,45,0.9));
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--blue);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .status-banner.st-wait { border-left-color: var(--amber); background: linear-gradient(90deg, rgba(245,158,11,0.15), rgba(21,31,45,0.9)); }
+  .status-banner.st-fine { border-left-color: var(--purple); background: linear-gradient(90deg, rgba(167,139,250,0.15), rgba(21,31,45,0.9)); }
+  .status-banner.st-charge { border-left-color: var(--green); background: linear-gradient(90deg, rgba(34,197,94,0.2), rgba(21,31,45,0.9)); }
+  .status-banner.st-stop { border-left-color: var(--red); background: linear-gradient(90deg, rgba(239,68,68,0.15), rgba(21,31,45,0.9)); }
+  .status-text { font-size: 13px; font-weight: 600; line-height: 1.4; }
+  .progress-bar {
+    height: 6px;
+    background: #1c2735;
+    border-radius: 999px;
+    overflow: hidden;
+    display: none;
+  }
+  .progress-bar.show { display: block; }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--amber), var(--green));
+    transition: width 0.25s linear;
+  }
+
+  .radar-card {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .radar-wrap {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #radarCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+    border-radius: 8px;
+    background: #0d131c;
+  }
+  .radar-legend {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--dim);
+    margin-top: 7px;
+  }
+  .lg-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  /* 右栏：功率仪表盘 + 曲线 + 日志 */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .kpi {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 11px;
+  }
+  .kpi.big {
+    grid-column: span 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+  }
+  .kpi .k-lb { color: var(--dim); font-size: 11px; }
+  .kpi .k-val {
+    font-size: 20px;
+    font-weight: 700;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi.big .k-val {
+    font-size: 38px;
+    line-height: 1.05;
+    color: var(--blue);
+  }
+  .kpi.big .k-val.p-detect { color: var(--amber); }
+  .kpi.big .k-val.p-charge { color: var(--green); text-shadow: 0 0 18px rgba(34,197,94,0.45); }
+  .kpi .unit { font-size: 12px; color: var(--dim); font-weight: 400; }
+  .charge-chip {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #1d2836;
+    color: var(--dim);
+    border: 1px solid var(--border);
+  }
+  .charge-chip.detect { background: rgba(245,158,11,0.18); color: var(--amber); border-color: var(--amber); }
+  .charge-chip.charge { background: rgba(34,197,94,0.2); color: var(--green); border-color: var(--green); }
+
+  .chart-card { display: flex; flex-direction: column; }
+  #powerCanvas { width: 100%; height: 175px; display: block; border-radius: 6px; background: #0d131c; }
+
+  .log-card {
+    flex: 1;
+    min-height: 120px;
+    display: flex;
+    flex-direction: column;
+  }
+  .log-box {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: #0b1016;
+    border: 1px solid #1e2a38;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 11.5px;
+    line-height: 1.48;
+  }
+  .log-line { margin-bottom: 2px; word-break: break-all; }
+  .log-ts { color: #56687c; margin-right: 6px; }
+  .lv-ok { color: var(--green); }
+  .lv-warn { color: var(--amber); }
+  .lv-error { color: #fb7185; font-weight: 600; }
+  .lv-cmd { color: #67e8f9; }
+  .lv-grbl { color: #94a3b8; }
+  .lv-info { color: #cbd5e1; }
+
+  /* 仿真区高亮 */
+  .sim-box {
+    margin-top: 6px;
+    padding: 7px 8px;
+    border-radius: 7px;
+    background: rgba(167,139,250,0.08);
+    border: 1px dashed rgba(167,139,250,0.4);
+    display: none;
+  }
+  .sim-box.show { display: block; }
+
+  /* 顶部 Toast 轻提示 */
+  #toast {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #1e293b;
+    color: #fff;
+    border: 1px solid var(--blue);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s;
+    z-index: 999;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- ==================== 顶部栏 ==================== -->
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-icon">⚡</div>
+    <div>
+      <h1>小范围自动对准式无线充电器 · 控制中心</h1>
+      <small>上海交大《工程学导论》第一组 · CoreXY + 实时功率闭环寻优</small>
+    </div>
+  </div>
+
+  <div class="pipeline" id="pipeline">
+    <span class="step-pill" data-st="IDLE">① 待命</span>
+    <span class="step-arrow">›</span>
+    <span class="step-pill" data-st="COARSE_SPIRAL">② 全局螺旋</span>
+    <span class="step-arrow">›</span>
+    <span class="step-pill" data-st="WAIT_RAMP">③ 感应等爬升</span>
+    <span class="step-arrow">›</span>
+    <span class="step-pill" data-st="FINE_SPIRAL">④ 蛇形精搜</span>
+    <span class="step-arrow">›</span>
+    <span class="step-pill" data-st="CHARGING">⑤ 正在充电</span>
+  </div>
+
+  <div class="top-right">
+    <div class="badge" title="XY 平台串口状态">
+      <span class="dot" id="dotGrbl"></span>
+      <span id="txtGrblTop">平台未连</span>
+    </div>
+    <div class="badge" title="电磁实时功率网页数据源">
+      <span class="dot" id="dotPower"></span>
+      <span id="txtPowerTop">功率检测中</span>
+    </div>
+    <button class="btn-estop" id="btnEstop" title="立即刹停滑台并中止搜索">🛑 紧急停止</button>
+  </div>
+</div>
+
+<!-- ==================== 主体三栏 ==================== -->
+<div class="grid">
+
+  <!-- 左栏：连接、主控、参数、手动调试 -->
+  <div class="col col-scroll">
+
+    <!-- 1. 设备连接 -->
+    <div class="card">
+      <div class="card-title">
+        <span>1. 设备连接与运行模式</span>
+        <span class="sub-hint">请先关闭 GrblController</span>
+      </div>
+      <div class="row">
+        <label class="lbl">串口</label>
+        <select id="selPort" class="grow"></select>
+        <button class="btn btn-sm" id="btnRefreshPorts" title="刷新本机串口列表">刷新</button>
+        <select id="selBaud" style="width:76px">
+          <option value="115200" selected>115200</option>
+          <option value="9600">9600</option>
+        </select>
+      </div>
+      <div class="row">
+        <label class="lbl" style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="chkSim"> 启用仿真演示模式（无硬件彩排）
+        </label>
+      </div>
+      <div class="sim-box" id="simBox">
+        <div class="param-grid" style="margin-bottom:0">
+          <div class="param-item"><label>虚拟手机 X</label><input type="number" id="inSimX" value="14" step="1"></div>
+          <div class="param-item"><label>虚拟手机 Y</label><input type="number" id="inSimY" value="-10" step="1"></div>
+          <div class="param-item"><label>仿真倍速</label><input type="number" id="inSimSpeed" value="3" step="0.5" min="1" max="10"></div>
+          <div class="param-item"><button class="btn btn-sm grow" id="btnApplySim">更新仿真</button></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn btn-primary grow" id="btnConnect">连接 XY 平台</button>
+        <button class="btn grow" id="btnDisconnect" disabled>断开连接</button>
+      </div>
+    </div>
+
+    <!-- 2. 自动对准主控 -->
+    <div class="card">
+      <div class="card-title">
+        <span>2. 自动对准主控</span>
+        <span class="sub-hint">起始点手动置中 (0,0)</span>
+      </div>
+      <div class="row">
+        <button class="btn btn-start" id="btnStart">▶ 开始自动螺旋对准</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn btn-warn grow" id="btnStop" disabled>■ 停止搜索</button>
+        <button class="btn grow" id="btnResume">🔓 解除暂停</button>
+      </div>
+      <div class="row">
+        <button class="btn grow" id="btnSetZero">⌖ 设当前为 (0,0)</button>
+        <button class="btn grow" id="btnGoZero">⌂ 回到 (0,0)</button>
+      </div>
+    </div>
+
+    <!-- 3. 核心算法与安全参数 -->
+    <div class="card">
+      <div class="card-title">
+        <span>3. 核心参数与安全范围</span>
+        <button class="btn btn-sm btn-primary" id="btnApplyCfg">应用参数</button>
+      </div>
+      <div class="param-grid">
+        <div class="param-item"><label>移动速度 F</label><input type="number" id="cfgFeed" value="100" step="10"></div>
+        <div class="param-item"><label>爬升等待(s)</label><input type="number" id="cfgWait" value="40" step="2"></div>
+        <div class="param-item"><label>X 最小(mm)</label><input type="number" id="cfgXMin" value="-30" step="5"></div>
+        <div class="param-item"><label>X 最大(mm)</label><input type="number" id="cfgXMax" value="30" step="5"></div>
+        <div class="param-item"><label>Y 最小(mm)</label><input type="number" id="cfgYMin" value="-30" step="5"></div>
+        <div class="param-item"><label>Y 最大(mm)</label><input type="number" id="cfgYMax" value="30" step="5"></div>
+        <div class="param-item"><label>感应阈值(W)</label><input type="number" id="cfgPDetect" value="2.0" step="0.2"></div>
+        <div class="param-item"><label>充电阈值(W)</label><input type="number" id="cfgPCharge" value="6.0" step="0.5"></div>
+        <div class="param-item"><label>大螺旋距(mm)</label><input type="number" id="cfgCoarse" value="10" step="1"></div>
+        <div class="param-item"><label>蛇形半径(mm)</label><input type="number" id="cfgFineR" value="15" step="1"></div>
+        <div class="param-item"><label>蛇形步距(mm)</label><input type="number" id="cfgFineS" value="3.5" step="0.5"></div>
+        <div class="param-item"><label>单点观测(s)</label><input type="number" id="cfgFineProbe" value="7" step="1"></div>
+        <div class="param-item"><label>外扩偏置(mm)</label><input type="number" id="cfgOutShift" value="4" step="1"></div>
+        <div class="param-item"><label>二趟密距(mm)</label><input type="number" id="cfgMicroStep" value="1.75" step="0.25" disabled title="第2趟自动按蛇形步距一半错位加密，零重复点"></div>
+      </div>
+      <div class="row">
+        <label class="lbl" style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="cfgZeroStart" checked> 开始对准时自动将当前位置定为 (0, 0)
+        </label>
+      </div>
+    </div>
+
+    <!-- 4. 手动微调 & G-Code 终端 -->
+    <div class="card">
+      <div class="card-title">
+        <span>4. 手动微调与 G-Code 调试</span>
+        <span class="sub-hint">支持点击右侧雷达图选点</span>
+      </div>
+      <div class="jog-wrap">
+        <div class="dpad">
+          <div></div>
+          <button class="btn" id="jogYp" title="Y+">▲</button>
+          <div></div>
+          <button class="btn" id="jogXm" title="X-">◀</button>
+          <button class="btn btn-sm" id="jogHome" title="回到原点 (0,0)">0,0</button>
+          <button class="btn" id="jogXp" title="X+">▶</button>
+          <div></div>
+          <button class="btn" id="jogYm" title="Y-">▼</button>
+          <div></div>
+        </div>
+        <div>
+          <div class="row">
+            <label class="lbl">步距</label>
+            <select id="selJogStep" class="grow">
+              <option value="1">1 mm</option>
+              <option value="2">2 mm</option>
+              <option value="5" selected>5 mm</option>
+              <option value="10">10 mm</option>
+            </select>
+          </div>
+          <div class="row">
+            <label class="lbl">X</label>
+            <input type="number" id="inGotoX" value="0" step="1" style="width:52px">
+            <label class="lbl">Y</label>
+            <input type="number" id="inGotoY" value="0" step="1" style="width:52px">
+          </div>
+          <div class="row">
+            <button class="btn btn-primary grow" id="btnGoto">移动到指定坐标</button>
+          </div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input type="text" id="inGcode" class="grow" placeholder="输入 G 代码，如 G1 X20 Y0 F100">
+        <button class="btn" id="btnSendGcode">发送</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 中栏：实时状态横幅 + 2D 螺旋扫描雷达 -->
+  <div class="col">
+    <div class="status-banner" id="statusBanner">
+      <div class="status-text" id="statusDetail">系统启动中...</div>
+      <div class="progress-bar" id="waitBar"><div class="progress-fill" id="waitFill"></div></div>
+    </div>
+
+    <div class="card radar-card">
+      <div class="card-title">
+        <span>2D 平面螺旋扫描轨迹与实时功率热力图</span>
+        <span class="sub-hint" id="coordSummary">当前坐标: X 0.00 mm · Y 0.00 mm · 状态: Disconnected</span>
+      </div>
+      <div class="radar-wrap">
+        <canvas id="radarCanvas"></canvas>
+      </div>
+      <div class="radar-legend">
+        <span><i class="lg-dot" style="background:#38bdf8"></i>发射线圈实时位置</span>
+        <span><i class="lg-dot" style="background:#475569"></i>&lt;2W 无强耦合</span>
+        <span><i class="lg-dot" style="background:#f59e0b"></i>2~6W 单峰/感应</span>
+        <span><i class="lg-dot" style="background:#22c55e"></i>≥6W 正在充电</span>
+        <span><i class="lg-dot" style="background:#a78bfa"></i>有序蛇形精搜路径</span>
+        <span><i class="lg-dot" style="background:#ef4444"></i>安全移动边界</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右栏：实时功率仪表盘 + 波形图 + 日志 -->
+  <div class="col">
+    <div class="card">
+      <div class="card-title">
+        <span>实时电磁感应与充电监控</span>
+        <span class="sub-hint" id="powerSourceHint">加载功率源...</span>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi big">
+          <div>
+            <div class="k-lb">实时输入电功率</div>
+            <div class="k-val" id="kpiPower">-- <span class="unit">W</span></div>
+          </div>
+          <div class="charge-chip" id="chargeChip">未感应</div>
+        </div>
+        <div class="kpi">
+          <div class="k-lb">总线电压</div>
+          <div class="k-val"><span id="kpiVolt">--</span> <span class="unit">V</span></div>
+        </div>
+        <div class="kpi">
+          <div class="k-lb">实时电流</div>
+          <div class="k-val"><span id="kpiCurr">--</span> <span class="unit">mA</span></div>
+        </div>
+        <div class="kpi">
+          <div class="k-lb">本次对准耗时</div>
+          <div class="k-val"><span id="kpiElapsed">0.0</span> <span class="unit">s</span></div>
+        </div>
+        <div class="kpi">
+          <div class="k-lb">历史最高功率</div>
+          <div class="k-val"><span id="kpiBest">--</span> <span class="unit">W</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-title">
+        <span>实时电功率曲线</span>
+        <div style="display:flex;gap:4px">
+          <button class="btn btn-sm" data-win="30">30s</button>
+          <button class="btn btn-sm act" data-win="60">60s</button>
+          <button class="btn btn-sm" data-win="180">3min</button>
+          <button class="btn btn-sm" id="btnClearChart">清屏</button>
+        </div>
+      </div>
+      <canvas id="powerCanvas"></canvas>
+    </div>
+
+    <div class="card log-card">
+      <div class="card-title">
+        <span>系统事件与 G-Code 通信日志</span>
+        <div style="display:flex;gap:5px">
+          <button class="btn btn-sm" id="btnExportCsv">导出 CSV</button>
+          <button class="btn btn-sm" id="btnClearLogs">清空</button>
+        </div>
+      </div>
+      <div class="log-box" id="logBox"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let latestState = null;
+let chartWin = 60;
+let configSynced = false;
+let lastLogCount = 0;
+
+function showToast(msg, isErr = false) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.style.borderColor = isErr ? '#ef4444' : '#38bdf8';
+  t.classList.add('show');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+async function apiPost(url, data = {}) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  const j = await r.json();
+  if (!r.ok || j.ok === false) {
+    throw new Error(j.error || '请求失败');
+  }
+  return j;
+}
+
+// ============================================================
+// 串口枚举与连接控制
+// ============================================================
+async function refreshPorts() {
+  try {
+    const r = await fetch('/api/ports', { cache: 'no-store' });
+    const j = await r.json();
+    const sel = $('selPort');
+    const prev = sel.value || 'COM3';
+    sel.innerHTML = '';
+    const ports = j.ports || [];
+    if (!ports.length) {
+      const opt = document.createElement('option');
+      opt.value = 'COM3';
+      opt.textContent = 'COM3 (未检测到串口)';
+      sel.appendChild(opt);
+    } else {
+      let hasPrev = false;
+      for (const p of ports) {
+        const opt = document.createElement('option');
+        opt.value = p.device;
+        opt.textContent = p.desc;
+        if (p.device === prev) hasPrev = true;
+        sel.appendChild(opt);
+      }
+      if (hasPrev) sel.value = prev;
+    }
+  } catch (e) {}
+}
+
+$('btnRefreshPorts').onclick = async () => {
+  await refreshPorts();
+  showToast('串口列表已刷新');
+};
+
+$('chkSim').onchange = () => {
+  $('simBox').classList.toggle('show', $('chkSim').checked);
+};
+
+$('btnApplySim').onclick = async () => {
+  try {
+    await apiPost('/api/config', {
+      sim_phone_x: parseFloat($('inSimX').value) || 0,
+      sim_phone_y: parseFloat($('inSimY').value) || 0,
+      sim_speed_x: parseFloat($('inSimSpeed').value) || 1,
+    });
+    showToast('虚拟手机位置与倍速已更新');
+  } catch (e) { showToast(e.message, true); }
+};
+
+$('btnConnect').onclick = async () => {
+  try {
+    $('btnConnect').disabled = true;
+    const sim = $('chkSim').checked;
+    if (sim) {
+      await apiPost('/api/config', {
+        sim_phone_x: parseFloat($('inSimX').value) || 14,
+        sim_phone_y: parseFloat($('inSimY').value) || -10,
+        sim_speed_x: parseFloat($('inSimSpeed').value) || 3,
+      });
+    }
+    const res = await apiPost('/api/connect', {
+      port: $('selPort').value,
+      baudrate: parseInt($('selBaud').value, 10) || 115200,
+      sim_mode: sim,
+    });
+    showToast(`已连接：${res.port}`);
+  } catch (e) {
+    showToast(e.message, true);
+  } finally {
+    $('btnConnect').disabled = false;
+  }
+};
+
+$('btnDisconnect').onclick = async () => {
+  try {
+    await apiPost('/api/disconnect');
+    showToast('已断开串口连接');
+  } catch (e) { showToast(e.message, true); }
+};
+
+// ============================================================
+// 自动对准与急停按钮
+// ============================================================
+async function syncConfigFromInputs() {
+  const step = parseFloat($('cfgFineS').value) || 3.5;
+  $('cfgMicroStep').value = (step * 0.5).toFixed(2);
+  const payload = {
+    feed_rate: parseFloat($('cfgFeed').value) || 100,
+    wait_ramp_sec: parseFloat($('cfgWait').value) || 40,
+    x_min: parseFloat($('cfgXMin').value),
+    x_max: parseFloat($('cfgXMax').value),
+    y_min: parseFloat($('cfgYMin').value),
+    y_max: parseFloat($('cfgYMax').value),
+    p_detect: parseFloat($('cfgPDetect').value) || 2.0,
+    p_charge: parseFloat($('cfgPCharge').value) || 6.0,
+    coarse_spacing: parseFloat($('cfgCoarse').value) || 10,
+    fine_radius: parseFloat($('cfgFineR').value) || 15,
+    fine_step: step,
+    fine_probe_sec: parseFloat($('cfgFineProbe').value) || 7,
+    outward_shift: parseFloat($('cfgOutShift').value) || 4.0,
+    micro_step: step * 0.5,
+    zero_on_start: $('cfgZeroStart').checked,
+  };
+  await apiPost('/api/config', payload);
+}
+
+$('btnApplyCfg').onclick = async () => {
+  try {
+    await syncConfigFromInputs();
+    showToast('运行参数与安全边界已更新');
+  } catch (e) { showToast(e.message, true); }
+};
+
+$('btnStart').onclick = async () => {
+  try {
+    await syncConfigFromInputs();
+    await apiPost('/api/start');
+    showToast('已启动自动螺旋对准！');
+  } catch (e) { showToast(e.message, true); }
+};
+
+$('btnStop').onclick = async () => {
+  try {
+    await apiPost('/api/stop');
+    showToast('已停止当前搜索');
+  } catch (e) { showToast(e.message, true); }
+};
+
+$('btnEstop').onclick = async () => {
+  try {
+    await apiPost('/api/estop');
+    showToast('已触发紧急停止！', true);
+  } catch (e) { showToast(e.message, true); }
+};
+
+$('btnResume').onclick = async () => {
+  try {
+    await apiPost('/api/resume');
+    showToast('已解除暂停，恢复待命');
+  } catch (e) { showToast(e.message, true); }
+};
+
+$('btnSetZero').onclick = async () => {
+  try {
+    await apiPost('/api/set_origin');
+    showToast('当前位置已锁定为原点 (0, 0)');
+  } catch (e) { showToast(e.message, true); }
+};
+
+$('btnGoZero').onclick = async () => {
+  try {
+    await apiPost('/api/go_origin');
+    showToast('正在返回中心原点 (0, 0)...');
+  } catch (e) { showToast(e.message, true); }
+};
+
+// ============================================================
+// 手动点动与 G-Code 调试
+// ============================================================
+async function doJog(dx, dy) {
+  const step = parseFloat($('selJogStep').value) || 5;
+  try {
+    await apiPost('/api/jog', { dx: dx * step, dy: dy * step });
+  } catch (e) { showToast(e.message, true); }
+}
+$('jogYp').onclick = () => doJog(0, 1);
+$('jogYm').onclick = () => doJog(0, -1);
+$('jogXm').onclick = () => doJog(-1, 0);
+$('jogXp').onclick = () => doJog(1, 0);
+$('jogHome').onclick = () => $('btnGoZero').click();
+
+$('btnGoto').onclick = async () => {
+  try {
+    const x = parseFloat($('inGotoX').value);
+    const y = parseFloat($('inGotoY').value);
+    if (isNaN(x) || isNaN(y)) return showToast('请输入有效坐标数字', true);
+    await apiPost('/api/goto', { x, y });
+    showToast(`指令已发：移动到 (${x}, ${y})`);
+  } catch (e) { showToast(e.message, true); }
+};
+
+$('btnSendGcode').onclick = async () => {
+  const cmd = $('inGcode').value.trim();
+  if (!cmd) return;
+  try {
+    const res = await apiPost('/api/gcode', { cmd });
+    $('inGcode').value = '';
+    showToast(`已发送 ${cmd} → ${res.reply}`);
+  } catch (e) { showToast(e.message, true); }
+};
+$('inGcode').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnSendGcode').click(); });
+
+document.querySelectorAll('button[data-win]').forEach(btn => {
+  btn.onclick = () => {
+    chartWin = parseInt(btn.dataset.win, 10);
+    document.querySelectorAll('button[data-win]').forEach(b => b.classList.remove('act'));
+    btn.classList.add('act');
+  };
+});
+$('btnClearChart').onclick = () => apiPost('/api/clear_chart');
+$('btnClearLogs').onclick = () => { apiPost('/api/clear_logs'); $('logBox').innerHTML = ''; lastLogCount = 0; };
+$('btnExportCsv').onclick = () => { window.location.href = '/api/export_csv'; };
+
+// ============================================================
+// 高清 Canvas 尺寸适配
+// ============================================================
+const radarCv = $('radarCanvas'), rCtx = radarCv.getContext('2d');
+const powerCv = $('powerCanvas'), pCtx = powerCv.getContext('2d');
+let radarTransform = null;
+
+function fitCanvas(cv, ctx) {
+  const rect = cv.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(rect.width * dpr);
+  cv.height = Math.round(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+const ro = new ResizeObserver(() => {
+  fitCanvas(radarCv, rCtx);
+  fitCanvas(powerCv, pCtx);
+  if (latestState) { drawRadar(latestState); drawPowerChart(latestState); }
+});
+ro.observe(radarCv);
+ro.observe(powerCv);
+
+// 点击 2D 雷达图直接填入手动目标坐标
+radarCv.addEventListener('click', (e) => {
+  if (!radarTransform) return;
+  const rect = radarCv.getBoundingClientRect();
+  const px = e.clientX - rect.left;
+  const py = e.clientY - rect.top;
+  const wx = (px - radarTransform.ox) / radarTransform.scale;
+  const wy = (radarTransform.oy - py) / radarTransform.scale;
+  const cfg = latestState ? latestState.config : { x_min: -30, x_max: 30, y_min: -30, y_max: 30 };
+  const cx = Math.max(cfg.x_min, Math.min(cfg.x_max, Math.round(wx * 10) / 10));
+  const cy = Math.max(cfg.y_min, Math.min(cfg.y_max, Math.round(wy * 10) / 10));
+  $('inGotoX').value = cx;
+  $('inGotoY').value = cy;
+  showToast(`已拾取坐标 (${cx}, ${cy})，点击“移动到指定坐标”即可前往`);
+});
+
+// ============================================================
+// 绘制 2D 平面螺旋雷达 + 功率热力轨迹
+// ============================================================
+function powerColor(p, pDetect, pCharge) {
+  if (p >= pCharge) return '#22c55e';
+  if (p >= (pDetect + pCharge) * 0.5) return '#facc15';
+  if (p >= pDetect) return '#f59e0b';
+  return '#475569';
+}
+
+function drawRadar(st) {
+  const W = radarCv.clientWidth, H = radarCv.clientHeight;
+  if (!W || !H) return;
+  rCtx.clearRect(0, 0, W, H);
+
+  const cfg = st.config;
+  const xMin = cfg.x_min, xMax = cfg.x_max;
+  const yMin = cfg.y_min, yMax = cfg.y_max;
+  const pad = 6; // 四周外延 6mm 留白
+  const spanX = (xMax - xMin) + pad * 2;
+  const spanY = (yMax - yMin) + pad * 2;
+  const margin = 34;
+  const scale = Math.min((W - margin * 2) / spanX, (H - margin * 2) / spanY);
+  const cxWorld = (xMin + xMax) / 2;
+  const cyWorld = (yMin + yMax) / 2;
+  const ox = W / 2 - cxWorld * scale;
+  const oy = H / 2 + cyWorld * scale;
+  radarTransform = { ox, oy, scale };
+
+  const toX = x => ox + x * scale;
+  const toY = y => oy - y * scale;
+
+  // 1. 背景网格
+  const gx0 = Math.floor((xMin - pad) / 10) * 10;
+  const gx1 = Math.ceil((xMax + pad) / 10) * 10;
+  const gy0 = Math.floor((yMin - pad) / 10) * 10;
+  const gy1 = Math.ceil((yMax + pad) / 10) * 10;
+
+  rCtx.lineWidth = 1;
+  rCtx.font = '11px Consolas, Segoe UI';
+  for (let x = gx0; x <= gx1; x += 10) {
+    const sx = toX(x);
+    rCtx.strokeStyle = x === 0 ? 'rgba(56,189,248,0.28)' : 'rgba(148,163,184,0.1)';
+    rCtx.beginPath(); rCtx.moveTo(sx, toY(yMax + pad)); rCtx.lineTo(sx, toY(yMin - pad)); rCtx.stroke();
+    rCtx.fillStyle = '#64748b';
+    rCtx.textAlign = 'center';
+    rCtx.fillText(x, sx, toY(yMin - pad) + 14);
+  }
+  for (let y = gy0; y <= gy1; y += 10) {
+    const sy = toY(y);
+    rCtx.strokeStyle = y === 0 ? 'rgba(56,189,248,0.28)' : 'rgba(148,163,184,0.1)';
+    rCtx.beginPath(); rCtx.moveTo(toX(xMin - pad), sy); rCtx.lineTo(toX(xMax + pad), sy); rCtx.stroke();
+    rCtx.fillStyle = '#64748b';
+    rCtx.textAlign = 'right';
+    rCtx.fillText(y, toX(xMin - pad) - 6, sy + 4);
+  }
+
+  // 2. 安全移动红框 [-30, 30]
+  rCtx.save();
+  rCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  rCtx.fillRect(toX(xMin), toY(yMax), (xMax - xMin) * scale, (yMax - yMin) * scale);
+  rCtx.setLineDash([6, 4]);
+  rCtx.strokeStyle = 'rgba(239, 68, 68, 0.78)';
+  rCtx.lineWidth = 1.6;
+  rCtx.strokeRect(toX(xMin), toY(yMax), (xMax - xMin) * scale, (yMax - yMin) * scale);
+  rCtx.restore();
+
+  // 标注安全范围
+  rCtx.fillStyle = 'rgba(248,113,113,0.85)';
+  rCtx.textAlign = 'left';
+  rCtx.fillText(`安全区 X[${xMin},${xMax}] Y[${yMin},${yMax}] mm`, toX(xMin) + 4, toY(yMax) - 6);
+
+  // 3. 若仿真模式，绘制虚拟手机接收线圈位置提示
+  if (st.power.sim_mode && st.power.sim_phone) {
+    const [px, py] = st.power.sim_phone;
+    rCtx.save();
+    rCtx.setLineDash([4, 3]);
+    rCtx.strokeStyle = 'rgba(167,139,250,0.45)';
+    rCtx.lineWidth = 1.2;
+    rCtx.beginPath(); rCtx.arc(toX(px), toY(py), 14 * scale, 0, Math.PI * 2); rCtx.stroke();
+    rCtx.strokeStyle = 'rgba(34,197,94,0.55)';
+    rCtx.beginPath(); rCtx.arc(toX(px), toY(py), 6 * scale, 0, Math.PI * 2); rCtx.stroke();
+    rCtx.fillStyle = 'rgba(196,181,253,0.85)';
+    rCtx.textAlign = 'center';
+    rCtx.fillText(`📱虚拟手机(${px},${py})`, toX(px), toY(py) - 15 * scale - 4);
+    rCtx.restore();
+  }
+
+  // 4. 全局螺旋预览路径
+  const coarse = st.map.coarse_path || [];
+  if (coarse.length > 1) {
+    rCtx.save();
+    rCtx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    rCtx.lineWidth = 1.3;
+    rCtx.setLineDash([4, 4]);
+    rCtx.beginPath();
+    coarse.forEach((pt, i) => { i === 0 ? rCtx.moveTo(toX(pt[0]), toY(pt[1])) : rCtx.lineTo(toX(pt[0]), toY(pt[1])); });
+    rCtx.stroke();
+    rCtx.restore();
+  }
+
+  // 5. 局部精细螺旋路径
+  const fine = st.map.fine_path || [];
+  if (fine.length > 1) {
+    rCtx.save();
+    rCtx.strokeStyle = 'rgba(167, 139, 250, 0.72)';
+    rCtx.lineWidth = 1.6;
+    rCtx.setLineDash([3, 3]);
+    rCtx.beginPath();
+    fine.forEach((pt, i) => { i === 0 ? rCtx.moveTo(toX(pt[0]), toY(pt[1])) : rCtx.lineTo(toX(pt[0]), toY(pt[1])); });
+    rCtx.stroke();
+    rCtx.restore();
+  }
+
+  // 6. 实际走过的功率热力轨迹
+  const trail = st.map.trail || [];
+  if (trail.length > 1) {
+    rCtx.save();
+    rCtx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    rCtx.lineWidth = 1.5;
+    rCtx.beginPath();
+    trail.forEach((pt, i) => { i === 0 ? rCtx.moveTo(toX(pt.x), toY(pt.y)) : rCtx.lineTo(toX(pt.x), toY(pt.y)); });
+    rCtx.stroke();
+    rCtx.restore();
+  }
+  for (const pt of trail) {
+    const col = powerColor(pt.p, cfg.p_detect, cfg.p_charge);
+    const rad = pt.p >= cfg.p_charge ? 5.2 : (pt.p >= cfg.p_detect ? 4.2 : 2.5);
+    rCtx.fillStyle = col;
+    rCtx.beginPath();
+    rCtx.arc(toX(pt.x), toY(pt.y), rad, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+
+  // 7. 首次 >1W 命中点标记
+  if (st.map.hit_point) {
+    const [hx, hy] = st.map.hit_point;
+    rCtx.save();
+    rCtx.strokeStyle = '#f59e0b';
+    rCtx.lineWidth = 2;
+    rCtx.beginPath(); rCtx.arc(toX(hx), toY(hy), 9, 0, Math.PI * 2); rCtx.stroke();
+    rCtx.fillStyle = '#fbbf24';
+    rCtx.textAlign = 'left';
+    rCtx.fillText(`感应点(${hx},${hy})`, toX(hx) + 11, toY(hy) - 4);
+    rCtx.restore();
+  }
+
+  // 8. 历史最高功率点 ★
+  if (st.map.best_point && st.map.best_point[2] >= cfg.p_detect) {
+    const [bx, by, bp] = st.map.best_point;
+    rCtx.save();
+    rCtx.fillStyle = '#facc15';
+    rCtx.font = 'bold 14px Segoe UI';
+    rCtx.textAlign = 'center';
+    rCtx.fillText('★', toX(bx), toY(by) + 5);
+    rCtx.font = '11px Segoe UI';
+    rCtx.textAlign = 'left';
+    rCtx.fillText(`峰值 ${bp.toFixed(2)}W`, toX(bx) + 10, toY(by) + 12);
+    rCtx.restore();
+  }
+
+  // 9. 发射线圈实时位置（动态光环 + 准星）
+  const gx = st.grbl.x, gy = st.grbl.y;
+  const cx = toX(gx), cy = toY(gy);
+  const pulse = (Math.sin(Date.now() / 220) + 1) * 0.5;
+  const ringCol = st.state === 'CHARGING' ? '#22c55e' : (st.state === 'WAIT_RAMP' ? '#f59e0b' : '#38bdf8');
+
+  rCtx.save();
+  // 外层发光呼吸圈
+  rCtx.strokeStyle = ringCol;
+  rCtx.globalAlpha = 0.25 + pulse * 0.35;
+  rCtx.lineWidth = 2.5;
+  rCtx.beginPath(); rCtx.arc(cx, cy, 13 + pulse * 6, 0, Math.PI * 2); rCtx.stroke();
+  rCtx.globalAlpha = 1;
+
+  // 核心线圈圆环
+  rCtx.fillStyle = 'rgba(11, 16, 22, 0.85)';
+  rCtx.beginPath(); rCtx.arc(cx, cy, 8, 0, Math.PI * 2); rCtx.fill();
+  rCtx.strokeStyle = ringCol;
+  rCtx.lineWidth = 2.6;
+  rCtx.stroke();
+
+  // 中心点
+  rCtx.fillStyle = '#ffffff';
+  rCtx.beginPath(); rCtx.arc(cx, cy, 2.5, 0, Math.PI * 2); rCtx.fill();
+
+  // 实时坐标标签
+  rCtx.fillStyle = '#e2e8f0';
+  rCtx.font = 'bold 11.5px Consolas, Segoe UI';
+  rCtx.textAlign = 'center';
+  rCtx.fillText(`(${gx.toFixed(1)}, ${gy.toFixed(1)})`, cx, cy - 16);
+  rCtx.restore();
+}
+
+// ============================================================
+// 绘制实时电功率波形图
+// ============================================================
+function drawPowerChart(st) {
+  const W = powerCv.clientWidth, H = powerCv.clientHeight;
+  if (!W || !H) return;
+  pCtx.clearRect(0, 0, W, H);
+
+  const series = st.chart || [];
+  const pDetect = st.config.p_detect;
+  const pCharge = st.config.p_charge;
+
+  let yMax = Math.max(11, pCharge + 2);
+  if (series.length) {
+    const mx = Math.max(...series.map(s => s.p));
+    yMax = Math.max(yMax, Math.ceil(mx * 1.15));
+  }
+
+  const padL = 36, padR = 8, padT = 10, padB = 20;
+  const pw = W - padL - padR, ph = H - padT - padB;
+  const X = dt => padL + ((dt + chartWin) / chartWin) * pw;
+  const Y = p => padT + ph - (Math.min(p, yMax) / yMax) * ph;
+
+  // 网格
+  pCtx.strokeStyle = '#1f2b3a';
+  pCtx.fillStyle = '#64748b';
+  pCtx.font = '10.5px Consolas, Segoe UI';
+  const step = yMax > 15 ? 4 : 2;
+  pCtx.textAlign = 'right';
+  for (let p = 0; p <= yMax; p += step) {
+    const y = Y(p);
+    pCtx.beginPath(); pCtx.moveTo(padL, y); pCtx.lineTo(W - padR, y); pCtx.stroke();
+    pCtx.fillText(p + 'W', padL - 4, y + 3.5);
+  }
+  pCtx.textAlign = 'center';
+  for (let k = 0; k <= 4; k++) {
+    const dt = -chartWin * (1 - k / 4);
+    pCtx.fillText(dt === 0 ? '现在' : Math.round(dt) + 's', X(dt), H - 5);
+  }
+
+  // 1W 触发虚线 & 8W 充电虚线
+  pCtx.save();
+  pCtx.setLineDash([5, 4]);
+  pCtx.lineWidth = 1.2;
+  pCtx.strokeStyle = '#f59e0b';
+  pCtx.beginPath(); pCtx.moveTo(padL, Y(pDetect)); pCtx.lineTo(W - padR, Y(pDetect)); pCtx.stroke();
+  pCtx.strokeStyle = '#22c55e';
+  pCtx.beginPath(); pCtx.moveTo(padL, Y(pCharge)); pCtx.lineTo(W - padR, Y(pCharge)); pCtx.stroke();
+  pCtx.restore();
+
+  if (series.length > 1) {
+    pCtx.save();
+    pCtx.strokeStyle = '#38bdf8';
+    pCtx.lineWidth = 2;
+    pCtx.beginPath();
+    series.forEach((s, i) => {
+      const x = X(s.dt), y = Y(s.p);
+      i === 0 ? pCtx.moveTo(x, y) : pCtx.lineTo(x, y);
+    });
+    pCtx.stroke();
+
+    const grad = pCtx.createLinearGradient(0, padT, 0, padT + ph);
+    grad.addColorStop(0, 'rgba(56,189,248,0.25)');
+    grad.addColorStop(1, 'rgba(56,189,248,0)');
+    pCtx.lineTo(X(series[series.length - 1].dt), padT + ph);
+    pCtx.lineTo(X(series[0].dt), padT + ph);
+    pCtx.closePath();
+    pCtx.fillStyle = grad;
+    pCtx.fill();
+    pCtx.restore();
+  } else {
+    pCtx.fillStyle = '#64748b';
+    pCtx.textAlign = 'center';
+    pCtx.fillText('等待实时功率波形数据...', W / 2, H / 2);
+  }
+}
+
+// ============================================================
+// 状态刷新与 UI 同步
+// ============================================================
+function updateUI(st) {
+  latestState = st;
+
+  // 首次将后端默认配置同步到输入框
+  if (!configSynced) {
+    configSynced = true;
+    const c = st.config;
+    $('cfgFeed').value = c.feed_rate;
+    $('cfgWait').value = c.wait_ramp_sec;
+    $('cfgXMin').value = c.x_min;
+    $('cfgXMax').value = c.x_max;
+    $('cfgYMin').value = c.y_min;
+    $('cfgYMax').value = c.y_max;
+    $('cfgPDetect').value = c.p_detect;
+    $('cfgPCharge').value = c.p_charge;
+    $('cfgCoarse').value = c.coarse_spacing;
+    $('cfgFineR').value = c.fine_radius;
+    $('cfgFineS').value = c.fine_step;
+    $('cfgFineProbe').value = c.fine_probe_sec;
+    $('cfgOutShift').value = c.outward_shift ?? 4.0;
+    $('cfgMicroStep').value = ((c.fine_step || 3.5) * 0.5).toFixed(2);
+    $('cfgZeroStart').checked = !!c.zero_on_start;
+  }
+
+  // 顶栏状态灯
+  const grblOk = st.grbl.connected;
+  $('dotGrbl').className = 'dot' + (grblOk ? ' ok' : '');
+  $('txtGrblTop').textContent = grblOk ? `${st.grbl.port} (${st.grbl.machine_state})` : '平台未连';
+
+  const pOnline = st.power.online;
+  const pLive = st.power.data_live;
+  $('dotPower').className = 'dot' + (pLive ? ' ok' : (pOnline ? ' warn' : ''));
+  $('txtPowerTop').textContent = st.power.sim_mode
+    ? '仿真功率源'
+    : (pLive ? '功率实时上传中' : (pOnline ? `数据暂停(${Math.round(st.power.age_sec || 0)}s)` : '功率源离线'));
+  const powerHost = (st.power.base_url || '').replace(/^https?:\/\//i, '') || '未配置 POWER_API_URL';
+  $('powerSourceHint').textContent = st.power.sim_mode ? '虚拟手机电磁模型' : powerHost;
+
+  // 按钮使能状态
+  $('btnConnect').disabled = grblOk || st.running;
+  $('btnDisconnect').disabled = !grblOk || st.running;
+  $('btnStart').disabled = !grblOk || st.running;
+  $('btnStop').disabled = !st.running;
+
+  // 五步状态机高亮
+  document.querySelectorAll('.step-pill').forEach(el => {
+    el.className = 'step-pill';
+    const target = el.dataset.st;
+    if (st.state === target) {
+      if (target === 'IDLE') el.classList.add('active-idle');
+      if (target === 'COARSE_SPIRAL') el.classList.add('active-coarse');
+      if (target === 'WAIT_RAMP') el.classList.add('active-wait');
+      if (target === 'FINE_SPIRAL') el.classList.add('active-fine');
+      if (target === 'CHARGING') el.classList.add('active-charge');
+    }
+  });
+
+  // 状态横幅与等待倒计时进度条
+  const banner = $('statusBanner');
+  banner.className = 'status-banner';
+  if (st.state === 'WAIT_RAMP') banner.classList.add('st-wait');
+  else if (st.state === 'FINE_SPIRAL') banner.classList.add('st-fine');
+  else if (st.state === 'CHARGING') banner.classList.add('st-charge');
+  else if (st.state === 'STOPPED' || st.state === 'FAILED') banner.classList.add('st-stop');
+  $('statusDetail').textContent = st.state_detail;
+
+  const waitBar = $('waitBar');
+  if (st.state === 'WAIT_RAMP' && st.wait_total_sec > 0) {
+    waitBar.classList.add('show');
+    const pct = Math.max(0, Math.min(100, ((st.wait_total_sec - st.wait_remaining_sec) / st.wait_total_sec) * 100));
+    $('waitFill').style.width = pct.toFixed(1) + '%';
+  } else {
+    waitBar.classList.remove('show');
+  }
+
+  // 坐标摘要
+  $('coordSummary').textContent =
+    `当前坐标: X ${st.grbl.x.toFixed(2)} mm · Y ${st.grbl.y.toFixed(2)} mm · GRBL: ${st.grbl.machine_state}`;
+
+  // 右栏功率 KPI
+  const p = st.power.p;
+  const kpiP = $('kpiPower');
+  kpiP.innerHTML = `${p.toFixed(2)} <span class="unit">W</span>`;
+  kpiP.className = 'k-val' + (p >= st.config.p_charge ? ' p-charge' : (p >= st.config.p_detect ? ' p-detect' : ''));
+
+  const chip = $('chargeChip');
+  const nzSec = st.power.nonzero_sec || 0;
+  const platActive = !!st.power.plateau_active;
+  if (st.state === 'CHARGING' || p >= st.config.p_charge) {
+    chip.textContent = `⚡ 正在充电 (≥${st.config.p_charge}W)`;
+    chip.className = 'charge-chip charge';
+  } else if (platActive || nzSec >= 1.5) {
+    chip.textContent = `🏔️ 充电高原 ${nzSec.toFixed(1)}s`;
+    chip.className = 'charge-chip detect';
+  } else if (p >= st.config.p_detect) {
+    chip.textContent = `⚠ 偏心单峰 (>${st.config.p_detect}W)`;
+    chip.className = 'charge-chip detect';
+  } else {
+    chip.textContent = '待机 / 未感应';
+    chip.className = 'charge-chip';
+  }
+
+  $('kpiVolt').textContent = st.power.v.toFixed(2);
+  $('kpiCurr').textContent = st.power.i.toFixed(0);
+  $('kpiElapsed').textContent = st.elapsed_sec.toFixed(1);
+  $('kpiBest').textContent = st.map.best_point ? st.map.best_point[2].toFixed(2) : '--';
+
+  // 日志渲染（仅在有新增时刷新，避免滚动跳动）
+  const logs = st.logs || [];
+  if (logs.length !== lastLogCount) {
+    lastLogCount = logs.length;
+    const box = $('logBox');
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+    box.innerHTML = logs.map(l =>
+      `<div class="log-line lv-${l.level}"><span class="log-ts">${l.ts}</span>${escapeHtml(l.msg)}</div>`
+    ).join('');
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  drawRadar(st);
+  drawPowerChart(st);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+
+async function pollState() {
+  try {
+    const r = await fetch(`/api/state?win=${chartWin}`, { cache: 'no-store' });
+    if (r.ok) {
+      const st = await r.json();
+      updateUI(st);
+    }
+  } catch (e) {}
+}
+
+// 动画呼吸刷新 + 状态轮询
+refreshPorts();
+pollState();
+setInterval(pollState, 350);
+setInterval(() => { if (latestState) drawRadar(latestState); }, 100);
+</script>
+</body>
+</html>
